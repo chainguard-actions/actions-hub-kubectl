@@ -1,0 +1,52 @@
+name: Test redirect-to captures output into env var
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Build fake kubeconfig
+        run: |
+          cat > /tmp/kubeconfig <<'EOF'
+          apiVersion: v1
+          kind: Config
+          clusters:
+          - name: test-cluster
+            cluster:
+              server: https://127.0.0.1:6443
+              insecure-skip-tls-verify: true
+          contexts:
+          - name: test-ctx
+            context:
+              cluster: test-cluster
+              user: test-user
+          current-context: test-ctx
+          users:
+          - name: test-user
+            user:
+              token: fake-token-value
+          EOF
+          echo "KUBE_CONFIG_B64=$(base64 -w0 /tmp/kubeconfig)" >> "$GITHUB_ENV"
+      - id: action
+        uses: .
+        env:
+          KUBE_CONFIG: ${{ env.KUBE_CONFIG_B64 }}
+          # act does not apply runs.env for docker actions, so the
+          # redirect-to -> dest mapping is set explicitly here as well.
+          dest: KUBECTL_OUT
+        with:
+          args: version --client
+          redirect-to: KUBECTL_OUT
+      - name: Assert redirected output
+        run: |
+          echo "KUBECTL_OUT: $KUBECTL_OUT"
+          if [ -z "$KUBECTL_OUT" ]; then
+            echo "FAIL: KUBECTL_OUT is empty"
+            exit 1
+          fi
+          if ! echo "$KUBECTL_OUT" | grep -q "Client Version"; then
+            echo "FAIL: expected 'Client Version' in output"
+            exit 1
+          fi
+          echo "PASS"
