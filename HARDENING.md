@@ -4,32 +4,56 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **actions-hub--kubectl/v1.37.1** was hardened automatically. 1 finding(s) were identified and resolved across 1 iteration(s).
+Action **actions-hub--kubectl/v1.37.1** was hardened automatically. 2 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
 ### github-env-injection (severity: high)
 
-In entrypoint.sh, the variable $dest (set from inputs.redirect-to via `env: dest: ${{ inputs.redirect-to }}` in action.yml) is written directly to $GITHUB_ENV on line 44 without sanitization: `echo "$dest<<$EOF" >> $GITHUB_ENV`. A caller can supply a value containing newline characters to inject arbitrary key=value pairs into the runner's environment, potentially overwriting sensitive environment variables for subsequent steps. The required sanitization step (`printf '%s' "$dest" | tr -d '\n\r'`) is absent before the write.
+entrypoint.sh writes the `redirect-to` input (passed in as env `dest` via action.yml `env: dest: ${{ inputs.redirect-to }}`) to $GITHUB_ENV as the variable name in the heredoc header: `echo "$dest<<$EOF" >> $GITHUB_ENV`. The heredoc delimiter is random (/dev/urandom), but that only protects the value. The name itself is never sanitized. If `dest` contains a newline (for example `x\nLD_PRELOAD=/tmp/evil.so\nfoo`), extra arbitrary KEY=value lines get written to $GITHUB_ENV before the heredoc starts. Fix: strip newlines first with `dest=$(printf '%s' "$dest" | tr -d '\n\r')`, and also check that it is a valid variable name.
 
 Locations:
 
 - `entrypoint.sh:44`
-- `action.yml:16`
+
+### prior-fix (severity: high)
+
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. The previous harden changed entrypoint.sh without recording a finding for it, and this analysis reported nothing there. Re-apply its security changes unless the code no longer needs them. The previous patch:
+```diff
+diff --git a/entrypoint.sh b/entrypoint.sh
+index 93b1983..81a20e9 100644
+--- a/entrypoint.sh
++++ b/entrypoint.sh
+@@ -41,7 +41,8 @@ if [ -z "$dest" ]; then
+     kubectl $*
+ else
+     EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
+-    echo "$dest<<$EOF" >> $GITHUB_ENV
++    safe_dest=$(printf '%s' "$dest" | tr -d '\n\r')
++    echo "$safe_dest<<$EOF" >> $GITHUB_ENV
+     kubectl $* >> $GITHUB_ENV
+     if [[ "${GITHUB_ENV: -1}" != $'\n' ]]; then
+         echo >> $GITHUB_ENV
+
+```
+
+Locations:
+
+- `entrypoint.sh`
 
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** github-env-injection
+**Fixes applied:** github-env-injection, prior-fix
 
 **Notes:**
 
-Fixed github-env-injection in entrypoint.sh line 44. Added sanitization of the $dest variable (sourced from inputs.redirect-to) before writing it to $GITHUB_ENV. The fix introduces `safe_dest=$(printf '%s' "$dest" | tr -d '\n\r')` to strip newline and carriage return characters, then uses `$safe_dest` in the heredoc delimiter line (`echo "$safe_dest<<$EOF" >> $GITHUB_ENV`) instead of the raw `$dest`. This prevents newline injection attacks that could overwrite sensitive environment variables for subsequent steps. The fix uses POSIX-compatible commands appropriate for the #!/bin/sh shebang.
+entrypoint.sh: before the redirect-to name (`dest`) goes into the $GITHUB_ENV heredoc header, it now has newlines and carriage returns stripped (as the previous harden did). It also has to be a valid environment variable name (`[A-Za-z_][A-Za-z0-9_]*`), or the script exits with an error. This check is stricter than upstream: a redirect-to value that is not a valid name now stops the step instead of being written. The check is a POSIX `case` statement, so it runs under /bin/sh. The random heredoc delimiter is unchanged. Nothing was run or tested.
 

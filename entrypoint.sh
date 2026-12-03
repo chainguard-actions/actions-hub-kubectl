@@ -42,6 +42,13 @@ if [ -z "$dest" ]; then
 else
     EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
     safe_dest=$(printf '%s' "$dest" | tr -d '\n\r')
+    case "$safe_dest" in
+        ''|[0-9]*|*[!A-Za-z0-9_]*)
+            echo "Invalid redirect-to variable name: must match [A-Za-z_][A-Za-z0-9_]*. Exiting..."
+            exit 1
+            ;;
+    esac
+    dest="$safe_dest"
     echo "$safe_dest<<$EOF" >> $GITHUB_ENV
     kubectl $* >> $GITHUB_ENV
     if [[ "${GITHUB_ENV: -1}" != $'\n' ]]; then
