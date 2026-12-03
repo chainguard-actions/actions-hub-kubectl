@@ -4,32 +4,65 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **actions-hub--kubectl/v1.37.3** was hardened automatically. 1 finding(s) were identified and resolved across 1 iteration(s).
+Action **actions-hub--kubectl/v1.37.3** was hardened automatically. 2 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
 ### github-env-injection (severity: high)
 
-entrypoint.sh writes the workflow-controlled variable `dest` straight into $GITHUB_ENV without sanitizing it first. The value comes from `inputs.redirect-to` through runs.env in action.yml. The offending line is `echo "$dest<<$EOF" >> $GITHUB_ENV`. If the value contains a newline or carriage return, a caller can inject arbitrary environment variables (for example LD_PRELOAD or NODE_OPTIONS) into later steps. Fix: before the write, run `dest=$(printf '%s' "$dest" | tr -d '\n\r')` and quote "$GITHUB_ENV".
+entrypoint.sh writes the `dest` env var to $GITHUB_ENV as the heredoc key name without stripping newlines: `echo "$dest<<$EOF" >> $GITHUB_ENV`. action.yml sets `dest` from `${{ inputs.redirect-to }}`, so the caller controls it. The random /dev/urandom delimiter protects only the value (kubectl output), not the key. If `dest` contains a newline, everything after it is written as a separate `NAME=value` line (e.g. setting PATH or LD_PRELOAD for later steps). Fix: strip newlines before the write, e.g. `dest=$(printf '%s' "$dest" | tr -d '\n\r')`.
 
 Locations:
 
 - `entrypoint.sh:44`
-- `action.yml:18`
+
+### prior-fix (severity: high)
+
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. The previous harden changed entrypoint.sh without recording a finding for it, and this analysis reported nothing there. Re-apply its security changes unless the code no longer needs them. The previous patch:
+```diff
+diff --git a/entrypoint.sh b/entrypoint.sh
+index 93b1983..2eac3d0 100644
+--- a/entrypoint.sh
++++ b/entrypoint.sh
+@@ -40,13 +40,14 @@ fi
+ if [ -z "$dest" ]; then
+     kubectl $*
+ else
++    dest=$(printf '%s' "$dest" | tr -d '\n\r')
+     EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
+-    echo "$dest<<$EOF" >> $GITHUB_ENV
+-    kubectl $* >> $GITHUB_ENV
++    echo "$dest<<$EOF" >> "$GITHUB_ENV"
++    kubectl $* >> "$GITHUB_ENV"
+     if [[ "${GITHUB_ENV: -1}" != $'\n' ]]; then
+-        echo >> $GITHUB_ENV
++        echo >> "$GITHUB_ENV"
+     fi
+-    echo "$EOF" >> $GITHUB_ENV
++    echo "$EOF" >> "$GITHUB_ENV"
+ 
+     echo "::add-mask::$dest"
+ fi
+
+```
+
+Locations:
+
+- `entrypoint.sh`
 
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** github-env-injection
+**Fixes applied:** github-env-injection, prior-fix
 
 **Notes:**
 
-In entrypoint.sh, `dest` (which comes from inputs.redirect-to) now has newline and carriage-return characters removed with `printf '%s' "$dest" | tr -d '\n\r'` before it is used as the variable name in the $GITHUB_ENV heredoc write. Every $GITHUB_ENV redirect is now quoted. The heredoc's random delimiter and the kubectl output are unchanged. action.yml needed no change: the Docker action passes the input in through runs.env, and that path is safe. Nothing was run or tested.
+entrypoint.sh: dest (from inputs.redirect-to) is now stripped of newlines before it is used as the heredoc key in $GITHUB_ENV, and the $GITHUB_ENV writes are quoted. This is the same change the previous harden made. The upstream logic is otherwise unchanged.
 
