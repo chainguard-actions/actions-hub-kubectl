@@ -19,6 +19,7 @@ Hardened by [Chainguard](https://www.chainguard.dev) from the upstream action at
 | v1.37.2 | [`v1.37.2`](https://github.com/chainguard-actions/actions-hub-kubectl/tree/v1.37.2) | [`d95b167`](https://github.com/actions-hub/kubectl/commit/d95b167fd6c1be77bcace93d188d57d19dfc5258) | [`HARDENING.md`](https://github.com/chainguard-actions/actions-hub-kubectl/blob/v1.37.2/HARDENING.md) |
 | v1.37.3 | [`v1.37.3`](https://github.com/chainguard-actions/actions-hub-kubectl/tree/v1.37.3) | [`7fe3ac4`](https://github.com/actions-hub/kubectl/commit/7fe3ac432d6dc9534aeb3474a9d2e2b34562808d) | [`HARDENING.md`](https://github.com/chainguard-actions/actions-hub-kubectl/blob/v1.37.3/HARDENING.md) |
 | v1.37.4 | [`v1.37.4`](https://github.com/chainguard-actions/actions-hub-kubectl/tree/v1.37.4) | [`334e438`](https://github.com/actions-hub/kubectl/commit/334e438e9218217a10cfaf234269ec37991c362d) | [`HARDENING.md`](https://github.com/chainguard-actions/actions-hub-kubectl/blob/v1.37.4/HARDENING.md) |
+| v1.38.0 | [`v1.38.0`](https://github.com/chainguard-actions/actions-hub-kubectl/tree/v1.38.0) | [`e67360e`](https://github.com/actions-hub/kubectl/commit/e67360e0950859617686efd9b489ab2f08557d5c) | [`HARDENING.md`](https://github.com/chainguard-actions/actions-hub-kubectl/blob/v1.38.0/HARDENING.md) |
 
 ## Privacy
 
